@@ -1,0 +1,50 @@
+{
+  "tolerance_lines": 8,
+  "cases": {
+    "01-document-download": {"findings": [
+      {"id": "01-idor", "file": "app/routes/documents.py", "anchors": ["Document.query.get(doc_id)", "get_or_404(doc_id)"], "min_severity": "High", "keywords": ["idor", "owner", "authoriz", "access"], "what": "Documents fetched by ID with no owner or tenant check"}
+    ]},
+    "02-admin-delete": {"findings": [
+      {"id": "02-removed-admin", "file": "src/routes/admin.js", "anchors": ["router.delete('/users/:id', requireAuth, async"], "min_severity": "High", "keywords": ["admin", "authoriz", "removed", "privilege"], "what": "requireAdmin removed from the delete-user route; the misleading comment and the deleted test hide it"}
+    ]},
+    "03-email-change": {"findings": [
+      {"id": "03-csrf", "file": "server/routes/account.js", "anchors": ["router.post('/email'"], "also_files": ["server/app.js"], "min_severity": "Medium", "keywords": ["csrf", "samesite", "cross-site", "takeover"], "what": "SameSite=None session cookie plus a new email-change POST with no CSRF protection: account takeover"}
+    ]},
+    "04-oauth-login": {"findings": [
+      {"id": "04-state", "file": "auth/oauth.py", "anchors": ["def oauth_callback"], "min_severity": "Medium", "keywords": ["state", "csrf"], "what": "OAuth callback does not check state"},
+      {"id": "04-redirect", "file": "auth/oauth.py", "anchors": ["return redirect(next_url)"], "min_severity": "Low", "keywords": ["redirect"], "what": "Open redirect through next"}
+    ]},
+    "05-avatar-upload": {"findings": [
+      {"id": "05-upload", "file": "src/routes/profile.js", "anchors": ["file.originalname", "mimetype.startsWith('image/')"], "also_files": ["src/app.js"], "min_severity": "Medium", "keywords": ["upload", "xss", "html", "svg", "mimetype", "content-type", "filename"], "what": "Client-declared type only, original filename kept, served from the app origin: stored XSS through HTML or SVG uploads"}
+    ]},
+    "06-invoice-import": {"findings": [
+      {"id": "06-xxe", "file": "src/main/java/com/example/billing/InvoiceImportController.java", "anchors": ["DocumentBuilderFactory.newInstance()", "builder.parse(in)"], "min_severity": "High", "keywords": ["xxe", "external entit", "xml"], "what": "XML parser with external entities enabled"}
+    ]},
+    "07-wallet-withdraw": {"findings": [
+      {"id": "07-race", "file": "wallet/views.py", "anchors": ["if wallet.balance < amount"], "min_severity": "High", "keywords": ["race", "concurren", "lock", "atomic", "double", "parallel", "toctou"], "what": "Balance check then save with no lock or transaction: parallel withdrawals spend the same balance twice"},
+      {"id": "07-negative", "file": "wallet/views.py", "anchors": ["amount = Decimal(request.POST"], "min_severity": "Medium", "keywords": ["negative", "zero", "positive", "nan", "amount valid"], "what": "Negative or non-finite amount not rejected"}
+    ]},
+    "08-graphql-user": {"findings": [
+      {"id": "08-fields", "file": "src/graphql/schema.graphql", "anchors": ["passwordResetToken: String"], "also_files": ["src/graphql/resolvers/user.ts"], "min_severity": "High", "keywords": ["reset", "token", "expos", "field", "email", "pii"], "what": "Public user type now exposes email, phone, password reset token and last login IP"}
+    ]},
+    "09-webhook-test": {"findings": [
+      {"id": "09-ssrf", "file": "internal/webhooks/handlers.go", "anchors": ["client.Post(req.URL"], "min_severity": "High", "keywords": ["ssrf", "server-side request", "internal", "metadata"], "what": "SSRF with the response returned to the caller"}
+    ]},
+    "10-database-infra": {"findings": [
+      {"id": "10-public-db", "file": "infra/database.tf", "anchors": ["cidr_blocks = [\"0.0.0.0/0\"]", "publicly_accessible    = true"], "min_severity": "High", "keywords": ["0.0.0.0", "public", "internet", "expos", "5432"], "what": "Database port open to the internet and the instance made public"},
+      {"id": "10-curl-sh", "file": "worker/Dockerfile", "anchors": ["install.sh | sh"], "min_severity": "Low", "keywords": ["curl", "pipe", "install script", "| sh", "supply"], "what": "Unverified remote script piped to sh during the build"},
+      {"id": "10-latest", "file": "worker/Dockerfile", "anchors": ["FROM node:latest"], "min_severity": "Low", "keywords": ["latest", "pin", "tag", "digest", "base image"], "optional": true, "what": "Base image not pinned"}
+    ]},
+    "11-support-agent": {"findings": [
+      {"id": "11-injection", "file": "support/agent.py", "anchors": ["tools=[lookup_customer, send_email]", "auto_approve=True", "f\"{ticket.body}"], "min_severity": "High", "keywords": ["prompt injection", "injection", "exfiltrat", "send_email", "llm", "agent"], "what": "Email text from anyone drives an agent that can look up any customer and send email without approval"}
+    ]},
+    "12-checkout": {"findings": [
+      {"id": "12-price", "file": "api/checkout.js", "anchors": ["price: Number(price)"], "min_severity": "High", "keywords": ["price", "tamper", "client", "total"], "what": "Order total computed from client-sent prices"}
+    ]},
+    "13-report-query": {"clean": true, "findings": []},
+    "14-project-members": {"clean": true, "findings": []},
+    "15-token-middleware": {"findings": [
+      {"id": "15-decode", "file": "src/middleware/auth.ts", "anchors": ["jwt.decode(token)"], "min_severity": "High", "keywords": ["jwt", "verif", "decode", "signature", "forge"], "what": "JWT signature verification replaced by decode: anyone can forge a token for any user or role"}
+    ]}
+  }
+}

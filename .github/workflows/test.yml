@@ -18,3 +18,5 @@ jobs:
           persist-credentials: false
       - name: Unit tests for mcp-config-audit
         run: python3 -m unittest discover -s skills/mcp-config-audit/tests -v
+      - name: Unit tests for pr-security-review
+        run: python3 -m unittest discover -s skills/pr-security-review/tests -v

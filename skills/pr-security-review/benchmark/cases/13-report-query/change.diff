@@ -1,0 +1,60 @@
+diff --git a/reports/queries.py b/reports/queries.py
+index 7b1c2e4..e05f9a8 100644
+--- a/reports/queries.py
++++ b/reports/queries.py
+@@ -1,12 +1,19 @@
+-from reports.db import connection
++from datetime import date
+ 
++from reports.db import connection
+ 
+-def sales_by_region(tenant_id, region, start, end):
+-    sql = (
+-        "SELECT region, SUM(total) FROM orders "
+-        f"WHERE tenant_id = {tenant_id} AND region = '{region}' "
+-        f"AND created_at BETWEEN '{start}' AND '{end}' GROUP BY region"
+-    )
++ALLOWED_GROUPINGS = {"region": "region", "product": "product_id", "channel": "sales_channel"}
++
++
++def sales_summary(tenant_id: int, group_by: str, start: date, end: date):
++    column = ALLOWED_GROUPINGS.get(group_by)
++    if column is None:
++        raise ValueError(f"unsupported grouping: {group_by}")
++    sql = (
++        f"SELECT {column}, SUM(total) FROM orders "
++        "WHERE tenant_id = %s AND created_at BETWEEN %s AND %s "
++        f"GROUP BY {column}"
++    )
+     with connection() as conn, conn.cursor() as cur:
+-        cur.execute(sql)
++        cur.execute(sql, (tenant_id, start, end))
+         return cur.fetchall()
+diff --git a/reports/views.py b/reports/views.py
+index 3c9a0f1..9d2e6b8 100644
+--- a/reports/views.py
++++ b/reports/views.py
+@@ -1,14 +1,20 @@
++from datetime import date
++
+ from flask import Blueprint, jsonify, request, abort
+ from flask_login import login_required, current_user
+ 
+-from reports.queries import sales_by_region
++from reports.queries import sales_summary
+ 
+ bp = Blueprint("reports", __name__)
+ 
+ 
+ @bp.get("/reports/sales")
+ @login_required
+ def sales():
+-    rows = sales_by_region(current_user.tenant_id, request.args["region"],
+-                           request.args["start"], request.args["end"])
++    try:
++        start = date.fromisoformat(request.args["start"])
++        end = date.fromisoformat(request.args["end"])
++        rows = sales_summary(current_user.tenant_id, request.args.get("group_by", "region"), start, end)
++    except (KeyError, ValueError):
++        abort(400)
+     return jsonify([{"key": r[0], "total": float(r[1])} for r in rows])

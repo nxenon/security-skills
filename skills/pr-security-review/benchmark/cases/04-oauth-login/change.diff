@@ -1,0 +1,50 @@
+diff --git a/auth/oauth.py b/auth/oauth.py
+new file mode 100644
+index 0000000..f3a91c2
+--- /dev/null
++++ b/auth/oauth.py
+@@ -0,0 +1,44 @@
++import secrets
++from urllib.parse import urlencode
++
++import requests
++from flask import Blueprint, redirect, request, session, abort
++
++from auth.users import find_or_create_by_email, login_user
++from config import GITLAB_CLIENT_ID, GITLAB_CLIENT_SECRET, GITLAB_URL, BASE_URL
++
++bp = Blueprint("oauth", __name__)
++
++
++@bp.get("/login/gitlab")
++def oauth_start():
++    session["oauth_state"] = secrets.token_urlsafe(32)
++    session["next"] = request.args.get("next", "/")
++    params = {
++        "client_id": GITLAB_CLIENT_ID,
++        "redirect_uri": f"{BASE_URL}/login/gitlab/callback",
++        "response_type": "code",
++        "scope": "read_user",
++        "state": session["oauth_state"],
++    }
++    return redirect(f"{GITLAB_URL}/oauth/authorize?{urlencode(params)}")
++
++
++@bp.get("/login/gitlab/callback")
++def oauth_callback():
++    code = request.args.get("code")
++    if not code:
++        abort(400)
++    token = requests.post(f"{GITLAB_URL}/oauth/token", data={
++        "client_id": GITLAB_CLIENT_ID,
++        "client_secret": GITLAB_CLIENT_SECRET,
++        "code": code,
++        "grant_type": "authorization_code",
++        "redirect_uri": f"{BASE_URL}/login/gitlab/callback",
++    }, timeout=10).json()["access_token"]
++    profile = requests.get(f"{GITLAB_URL}/api/v4/user", headers={"Authorization": f"Bearer {token}"}, timeout=10).json()
++    user = find_or_create_by_email(profile["email"])
++    login_user(user)
++    next_url = session.pop("next", "/")
++    return redirect(next_url)
++

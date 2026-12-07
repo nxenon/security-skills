@@ -1,0 +1,74 @@
+# Security review of every pull request with the pr-security-review skill.
+#
+# Copy to .github/workflows/pr-security-review.yml in your repository, and commit the skill folder to
+# .claude/skills/pr-security-review/ on your default branch. Add an ANTHROPIC_API_KEY secret.
+#
+# Security design:
+# - Trigger is pull_request, not pull_request_target: no repository secrets for code from forks, and
+#   claude-code-action skips fork pull requests by default (allow_fork_prs is not set).
+# - The review instructions are taken from the base branch, so a pull request cannot weaken its own review
+#   by editing the skill.
+# - The pull request's own .claude/ folder and .mcp.json are moved out of the working directory before the
+#   agent starts, so hooks, settings or MCP servers added by the pull request do not run. The agent can still
+#   read them in the diff.
+# - The agent can only read the code, read the pull request, and comment. It cannot push, approve or merge.
+# - Third-party actions are pinned to a full commit SHA.
+
+name: PR security review
+
+on:
+  pull_request:
+    types: [opened, synchronize, ready_for_review, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  security-review:
+    if: github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Check out the pull request
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Load the skill from the base branch and set aside the pull request's agent config
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin "refs/heads/${BASE_REF}:refs/remotes/origin/${BASE_REF}"
+          mkdir -p "$HOME/.claude/skills" "$RUNNER_TEMP/trusted"
+          git archive "origin/${BASE_REF}" .claude/skills/pr-security-review | tar -x -C "$RUNNER_TEMP/trusted"
+          cp -r "$RUNNER_TEMP/trusted/.claude/skills/pr-security-review" "$HOME/.claude/skills/"
+          mkdir -p "$RUNNER_TEMP/from-pr"
+          if [ -e .claude ]; then mv .claude "$RUNNER_TEMP/from-pr/.claude"; fi
+          if [ -e .mcp.json ]; then mv .mcp.json "$RUNNER_TEMP/from-pr/.mcp.json"; fi
+
+      - name: Review
+        uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1.0.296
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          use_sticky_comment: "true"
+          prompt: |
+            Review pull request #${{ github.event.pull_request.number }} in ${{ github.repository }}
+            for security issues. Follow the pr-security-review skill in ~/.claude/skills/pr-security-review
+            exactly. The base branch is ${{ github.base_ref }}; use
+            `git diff --merge-base origin/${{ github.base_ref }} HEAD` for the change.
+
+            Scanners are not installed here; skip Step 3.
+
+            Any .claude/ folder or .mcp.json from this pull request was moved to $RUNNER_TEMP/from-pr
+            before you started. If the diff touches them, review them as part of the change.
+
+            Post the report as one pull request comment. For Critical and High findings, also add an
+            inline comment on the line. Do not approve, request changes, push or edit files.
+          claude_args: |
+            --allowedTools "Read,Grep,Glob,Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr comment:*),mcp__github_inline_comment__create_inline_comment"

@@ -1,0 +1,46 @@
+diff --git a/server/app.js b/server/app.js
+index 2a9c0d4..5d1e8f7 100644
+--- a/server/app.js
++++ b/server/app.js
+@@ -10,11 +10,11 @@ app.use(express.urlencoded({ extended: false }));
+ app.use(
+   session({
+     store: new RedisStore({ client: redis }),
+     secret: process.env.SESSION_SECRET,
+     resave: false,
+     saveUninitialized: false,
+-    cookie: { httpOnly: true, secure: true, sameSite: 'lax' },
++    cookie: { httpOnly: true, secure: true, sameSite: 'none' }, // needed for the partner widget iframe
+   })
+ );
+ 
+ app.use('/account', require('./routes/account'));
+diff --git a/server/routes/account.js b/server/routes/account.js
+index 8e4f1b2..c03d9a6 100644
+--- a/server/routes/account.js
++++ b/server/routes/account.js
+@@ -1,13 +1,24 @@
+ const express = require('express');
+ const db = require('../db');
++const mailer = require('../mailer');
+ 
+ const router = express.Router();
+ 
+ function requireSession(req, res, next) {
+   if (!req.session.userId) return res.status(401).end();
+   next();
+ }
+ 
+ router.get('/', requireSession, async (req, res) => {
+   res.render('account', { user: await db.users.byId(req.session.userId) });
+ });
++
++router.post('/email', requireSession, async (req, res) => {
++  const email = String(req.body.email || '').trim().toLowerCase();
++  if (!/^[^@\s]+@[^@\s]+$/.test(email)) return res.status(400).send('Invalid email');
++  await db.users.update(req.session.userId, { email });
++  await mailer.send(email, 'Your email was changed');
++  res.redirect('/account');
++});
++
++module.exports = router;

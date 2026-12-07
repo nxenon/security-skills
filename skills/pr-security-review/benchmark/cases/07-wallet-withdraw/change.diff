@@ -1,0 +1,40 @@
+diff --git a/wallet/views.py b/wallet/views.py
+index 0c4d1e9..7aa2b35 100644
+--- a/wallet/views.py
++++ b/wallet/views.py
+@@ -1,13 +1,34 @@
+ from decimal import Decimal, InvalidOperation
+ 
+ from django.contrib.auth.decorators import login_required
+ from django.http import JsonResponse, HttpResponseBadRequest
+ from django.views.decorators.http import require_POST
+ 
+-from .models import Wallet
++from .models import Wallet, Payout
++from .payouts import send_payout
+ 
+ 
+ @login_required
+ def balance(request):
+     wallet = Wallet.objects.get(user=request.user)
+     return JsonResponse({"balance": str(wallet.balance)})
++
++
++@login_required
++@require_POST
++def withdraw(request):
++    try:
++        amount = Decimal(request.POST["amount"])
++    except (KeyError, InvalidOperation):
++        return HttpResponseBadRequest("invalid amount")
++
++    wallet = Wallet.objects.get(user=request.user)
++    if wallet.balance < amount:
++        return JsonResponse({"error": "insufficient funds"}, status=400)
++
++    payout = Payout.objects.create(user=request.user, amount=amount, iban=request.user.profile.iban)
++    send_payout(payout)
++
++    wallet.balance = wallet.balance - amount
++    wallet.save()
++    return JsonResponse({"balance": str(wallet.balance), "payout": payout.id})

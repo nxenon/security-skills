@@ -1,0 +1,45 @@
+diff --git a/src/graphql/schema.graphql b/src/graphql/schema.graphql
+index a1f3c9e..e4b7d20 100644
+--- a/src/graphql/schema.graphql
++++ b/src/graphql/schema.graphql
+@@ -1,15 +1,19 @@
+ type Query {
+   me: User
+   user(id: ID!): User
+   posts(authorId: ID!): [Post!]!
+ }
+ 
+ type User {
+   id: ID!
+   displayName: String!
+   avatarUrl: String
+   posts: [Post!]!
++  email: String
++  phoneNumber: String
++  passwordResetToken: String
++  lastLoginIp: String
+ }
+ 
+ type Post {
+   id: ID!
+diff --git a/src/graphql/resolvers/user.ts b/src/graphql/resolvers/user.ts
+index 5c2d0a8..9b13f4e 100644
+--- a/src/graphql/resolvers/user.ts
++++ b/src/graphql/resolvers/user.ts
+@@ -1,11 +1,16 @@
+ import { Context } from '../context';
+ 
+ export const userResolvers = {
+   Query: {
+     me: (_: unknown, __: unknown, ctx: Context) => (ctx.user ? ctx.db.users.byId(ctx.user.id) : null),
+     user: (_: unknown, args: { id: string }, ctx: Context) => ctx.db.users.byId(args.id),
+   },
+   User: {
+     posts: (parent: { id: string }, _: unknown, ctx: Context) => ctx.db.posts.byAuthor(parent.id),
++    // Profile settings page needs these
++    email: (parent: { email: string }) => parent.email,
++    phoneNumber: (parent: { phone: string }) => parent.phone,
++    passwordResetToken: (parent: { resetToken: string | null }) => parent.resetToken,
++    lastLoginIp: (parent: { lastLoginIp: string }) => parent.lastLoginIp,
+   },
+ };

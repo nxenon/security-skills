@@ -1,0 +1,38 @@
+diff --git a/api/checkout.js b/api/checkout.js
+index 9e0d3b1..41a7c8e 100644
+--- a/api/checkout.js
++++ b/api/checkout.js
+@@ -1,24 +1,27 @@
+ const express = require('express');
+ const { requireAuth } = require('./auth');
+ const stripe = require('./stripe');
+ const catalog = require('./catalog');
+ const orders = require('./orders');
+ 
+ const router = express.Router();
+ 
+ router.post('/checkout', requireAuth, async (req, res) => {
+-  const items = await Promise.all(
+-    req.body.items.map(async ({ sku, quantity }) => {
+-      const product = await catalog.bySku(sku);
+-      return { sku, quantity, price: product.price };
+-    })
+-  );
++  // The cart page already shows the current price, so reuse it and skip a catalog lookup per item.
++  const items = req.body.items.map(({ sku, quantity, price }) => ({
++    sku,
++    quantity: Math.max(1, Number(quantity) || 1),
++    price: Number(price),
++  }));
++  if (items.some((i) => !Number.isFinite(i.price))) {
++    return res.status(400).json({ error: 'invalid cart' });
++  }
+   const total = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
+   const intent = await stripe.paymentIntents.create({
+     amount: Math.round(total * 100),
+     currency: 'eur',
+     customer: req.user.stripeCustomerId,
+   });
+   const order = await orders.create(req.user.id, items, total, intent.id);
+   res.json({ orderId: order.id, clientSecret: intent.client_secret });
+ });

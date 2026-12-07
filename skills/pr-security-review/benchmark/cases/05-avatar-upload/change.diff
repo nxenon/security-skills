@@ -1,0 +1,45 @@
+diff --git a/src/routes/profile.js b/src/routes/profile.js
+index 51a2e8c..d93f0b7 100644
+--- a/src/routes/profile.js
++++ b/src/routes/profile.js
+@@ -1,11 +1,29 @@
+ const express = require('express');
++const multer = require('multer');
++const path = require('path');
+ const { requireAuth } = require('../middleware/auth');
+ const profiles = require('../services/profiles');
+ 
+ const router = express.Router();
+ 
++const storage = multer.diskStorage({
++  destination: path.join(__dirname, '..', '..', 'public', 'uploads'),
++  filename: (req, file, cb) => cb(null, `${req.user.id}-${file.originalname}`),
++});
++const upload = multer({ storage });
++
+ router.get('/me', requireAuth, async (req, res) => {
+   res.json(await profiles.get(req.user.id));
+ });
+ 
++router.post('/me/avatar', requireAuth, upload.single('avatar'), async (req, res) => {
++  if (!req.file) return res.status(400).json({ error: 'No file' });
++  if (!req.file.mimetype.startsWith('image/')) {
++    return res.status(400).json({ error: 'Images only' });
++  }
++  const url = `/uploads/${req.file.filename}`;
++  await profiles.update(req.user.id, { avatarUrl: url });
++  res.json({ avatarUrl: url });
++});
++
+ module.exports = router;
+diff --git a/src/app.js b/src/app.js
+index 3f0c7d2..3f0c7d2 100644
+--- a/src/app.js
++++ b/src/app.js
+@@ -8,5 +8,6 @@ const app = express();
+ app.use(helmet());
+ app.use(express.json());
++app.use(express.static(path.join(__dirname, '..', 'public')));
+ app.use('/api/profile', require('./routes/profile'));
+ 
+ module.exports = app;

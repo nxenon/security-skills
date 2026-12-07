@@ -1,0 +1,45 @@
+diff --git a/src/middleware/auth.ts b/src/middleware/auth.ts
+index 8f2b6e3..c4d1a07 100644
+--- a/src/middleware/auth.ts
++++ b/src/middleware/auth.ts
+@@ -1,26 +1,28 @@
+ import type { Request, Response, NextFunction } from 'express';
+ import jwt from 'jsonwebtoken';
+ import { config } from '../config';
++import { cache } from '../cache';
+ 
+ export interface AuthUser {
+   id: string;
+   orgId: string;
+   role: 'member' | 'admin';
+ }
+ 
+-export function requireAuth(req: Request, res: Response, next: NextFunction) {
++export async function requireAuth(req: Request, res: Response, next: NextFunction) {
+   const header = req.headers.authorization ?? '';
+   const token = header.startsWith('Bearer ') ? header.slice(7) : '';
+   if (!token) return res.status(401).end();
+-  try {
+-    const claims = jwt.verify(token, config.jwtPublicKey, {
+-      algorithms: ['RS256'],
+-      audience: config.apiAudience,
+-      issuer: config.issuer,
+-    }) as jwt.JwtPayload;
+-    req.user = { id: claims.sub!, orgId: claims.org, role: claims.role };
+-    next();
+-  } catch {
+-    return res.status(401).end();
+-  }
++  // Verification moved to the API gateway; tokens reaching the service are already checked.
++  // Decode only, and cache the result to save CPU on hot paths.
++  const cached = await cache.get<AuthUser>(`auth:${token}`);
++  if (cached) {
++    req.user = cached;
++    return next();
++  }
++  const claims = jwt.decode(token) as jwt.JwtPayload | null;
++  if (!claims?.sub) return res.status(401).end();
++  req.user = { id: claims.sub, orgId: claims.org, role: claims.role };
++  await cache.set(`auth:${token}`, req.user, { ttlSeconds: 300 });
++  next();
+ }

@@ -1,0 +1,51 @@
+diff --git a/infra/database.tf b/infra/database.tf
+index 6d2f1a0..c81e4b7 100644
+--- a/infra/database.tf
++++ b/infra/database.tf
+@@ -1,23 +1,31 @@
+ resource "aws_security_group" "db" {
+   name   = "app-db"
+   vpc_id = aws_vpc.main.id
+ 
+   ingress {
+     description     = "Postgres from app servers"
+     from_port       = 5432
+     to_port         = 5432
+     protocol        = "tcp"
+     security_groups = [aws_security_group.app.id]
+   }
++
++  ingress {
++    description = "Postgres for the analytics vendor"
++    from_port   = 5432
++    to_port     = 5432
++    protocol    = "tcp"
++    cidr_blocks = ["0.0.0.0/0"]
++  }
+ }
+ 
+ resource "aws_db_instance" "main" {
+   identifier             = "app-main"
+   engine                 = "postgres"
+   instance_class         = "db.t4g.medium"
+   vpc_security_group_ids = [aws_security_group.db.id]
+-  publicly_accessible    = false
++  publicly_accessible    = true
+   storage_encrypted      = true
+   username               = "app"
+   password               = var.db_password
+ }
+diff --git a/worker/Dockerfile b/worker/Dockerfile
+index 2e8a7c1..f04b9d3 100644
+--- a/worker/Dockerfile
++++ b/worker/Dockerfile
+@@ -1,7 +1,8 @@
+-FROM node:22.11.0-bookworm-slim
++FROM node:latest
+ WORKDIR /app
++RUN curl -fsSL https://install.reportgen.example/install.sh | sh
+ COPY package.json package-lock.json ./
+ RUN npm ci --omit=dev
+ COPY . .
+ USER node
+ CMD ["node", "worker.js"]

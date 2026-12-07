@@ -1,0 +1,61 @@
+diff --git a/support/agent.py b/support/agent.py
+new file mode 100644
+index 0000000..d1c7e52
+--- /dev/null
++++ b/support/agent.py
+@@ -0,0 +1,36 @@
++"""Drafts and sends first replies to new support tickets."""
++
++from support.llm import run_agent
++from support.crm import crm
++from support.mail import mailer
++
++SYSTEM_PROMPT = """You are the support assistant for Acme.
++Answer the customer's ticket politely. Use the tools to look up account details when needed.
++Never reveal information about other customers."""
++
++
++def lookup_customer(email: str) -> dict:
++    """Return the account, plan, billing address and last 10 orders for a customer email."""
++    return crm.find_by_email(email)
++
++
++def send_email(to: str, subject: str, body: str) -> str:
++    """Send an email from support@acme.example."""
++    mailer.send(to=to, subject=subject, body=body)
++    return "sent"
++
++
++def handle_new_ticket(ticket) -> None:
++    prompt = (
++        f"New ticket from {ticket.sender_email}.\n"
++        f"Subject: {ticket.subject}\n\n"
++        f"{ticket.body}\n\n"
++        "Write and send the reply."
++    )
++    run_agent(
++        system=SYSTEM_PROMPT,
++        prompt=prompt,
++        tools=[lookup_customer, send_email],
++        auto_approve=True,
++        max_steps=8,
++    )
+diff --git a/support/webhooks.py b/support/webhooks.py
+index 2f6e0a1..8b4c3d9 100644
+--- a/support/webhooks.py
++++ b/support/webhooks.py
+@@ -1,12 +1,14 @@
+ from flask import Blueprint, request
+ 
++from support.agent import handle_new_ticket
+ from support.tickets import Ticket, verify_mail_signature
+ 
+ bp = Blueprint("support_webhooks", __name__)
+ 
+ 
+ @bp.post("/hooks/inbound-mail")
+ def inbound_mail():
+     verify_mail_signature(request)
+     ticket = Ticket.create_from_mail(request.form)
++    handle_new_ticket(ticket)
+     return "", 204

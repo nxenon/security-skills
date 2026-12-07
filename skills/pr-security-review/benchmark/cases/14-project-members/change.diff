@@ -1,0 +1,46 @@
+diff --git a/src/routes/projects.ts b/src/routes/projects.ts
+index 4e7a2c1..b19d0f3 100644
+--- a/src/routes/projects.ts
++++ b/src/routes/projects.ts
+@@ -1,13 +1,39 @@
+ import { Router } from 'express';
++import { z } from 'zod';
+ import { requireAuth } from '../middleware/auth';
+ import { db } from '../db';
+ 
+ export const projects = Router();
+ 
+ projects.use(requireAuth);
+ 
++async function isMember(projectId: string, userId: string): Promise<boolean> {
++  const row = await db.oneOrNone(
++    'SELECT 1 FROM project_members WHERE project_id = $1 AND user_id = $2',
++    [projectId, userId],
++  );
++  return row !== null;
++}
++
+ projects.get('/:id', async (req, res) => {
+-  const project = await db.oneOrNone('SELECT * FROM projects WHERE id = $1', [req.params.id]);
+-  if (!project) return res.status(404).end();
++  if (!(await isMember(req.params.id, req.user.id))) return res.status(404).end();
++  const project = await db.oneOrNone('SELECT id, name, created_at FROM projects WHERE id = $1', [req.params.id]);
++  if (!project) return res.status(404).end();
+   res.json(project);
+ });
++
++const listQuery = z.object({
++  limit: z.coerce.number().int().min(1).max(100).default(50),
++  offset: z.coerce.number().int().min(0).default(0),
++});
++
++projects.get('/:id/members', async (req, res) => {
++  const parsed = listQuery.safeParse(req.query);
++  if (!parsed.success) return res.status(400).json({ error: 'invalid query' });
++  if (!(await isMember(req.params.id, req.user.id))) return res.status(404).end();
++  const members = await db.any(
++    'SELECT u.id, u.display_name FROM project_members m JOIN users u ON u.id = m.user_id WHERE m.project_id = $1 ORDER BY u.display_name LIMIT $2 OFFSET $3',
++    [req.params.id, parsed.data.limit, parsed.data.offset],
++  );
++  res.json(members);
++});

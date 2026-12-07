@@ -1,0 +1,41 @@
+diff --git a/app/routes/documents.py b/app/routes/documents.py
+index 4b1e2c0..9a7f3d1 100644
+--- a/app/routes/documents.py
++++ b/app/routes/documents.py
+@@ -1,20 +1,36 @@
+ from flask import Blueprint, jsonify, send_file, abort
+ from flask_login import login_required, current_user
+ 
+ from app.models import Document
+ from app.storage import storage_path
+ 
+ bp = Blueprint("documents", __name__)
+ 
+ 
+ @bp.get("/documents")
+ @login_required
+ def list_documents():
+     docs = Document.query.filter_by(owner_id=current_user.id).all()
+     return jsonify([d.to_dict() for d in docs])
+ 
+ 
++@bp.get("/documents/<int:doc_id>")
++@login_required
++def get_document(doc_id):
++    doc = Document.query.get(doc_id)
++    if doc is None:
++        abort(404)
++    return jsonify(doc.to_dict())
++
++
++@bp.get("/documents/<int:doc_id>/download")
++@login_required
++def download_document(doc_id):
++    doc = Document.query.get_or_404(doc_id)
++    return send_file(storage_path(doc.stored_name), download_name=doc.filename)
++
++
+ @bp.delete("/documents/<int:doc_id>")
+ @login_required
+ def delete_document(doc_id):
+     doc = Document.query.filter_by(id=doc_id, owner_id=current_user.id).first_or_404()
