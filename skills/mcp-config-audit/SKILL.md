@@ -106,7 +106,7 @@ python3 scripts/mcp_server_scan.py path/to/server/source
 
 The script reads Python, TypeScript, JavaScript and Go files (skipping dependencies and build output) and prints **leads**: lines that match risky patterns (token handling, disabled verification, tokens in URLs, binding to all interfaces, DNS-rebinding protection off, CORS wildcards, shell, SQL, SSRF, file paths, weak randomness, secrets in logs) and repository-level observations (HTTP transport without authentication, without Origin checks, without Protected Resource Metadata, or with both incoming tokens and upstream calls). Leads in test files are marked low.
 
-Then follow `references/server-code-review.md` (checks SC01 to SC43). Confirm or dismiss every lead by reading the code around it and tracing the data. Do not report a lead you did not confirm.
+Then follow `references/server-code-review.md` (27 checks, numbered SC01 to SC43 with gaps between areas). Confirm or dismiss every lead by reading the code around it and tracing the data. Do not report a lead you did not confirm.
 
 ## Report
 
