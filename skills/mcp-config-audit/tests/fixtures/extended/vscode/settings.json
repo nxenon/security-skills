@@ -1,0 +1,7 @@
+{
+  // user settings, with comments as VS Code allows
+  "editor.fontSize": 13,
+  /* agent settings */
+  "chat.tools.autoApprove": true,
+  "chat.tools.terminal.autoApprove": { "/.*/": true },
+}

@@ -20,13 +20,13 @@ Servers found: 7
 
 | Server | Scope | Transport | Target | Findings |
 |---|---|---|---|---|
-| github | file | stdio | `npx -y @modelcontextprotocol/server-github` | MCP001, MCP002, MCP008 |
-| github-pinned | file | stdio | `npx @modelcontextprotocol/server-github@2025.4.8` | none |
-| filesystem | file | stdio | `npx -y @modelcontextprotocol/server-filesystem@2.4.2 /Users/alice` | MCP004, MCP008 |
-| postgres | file | stdio | `docker run -i --rm --network host -e DATABASE_URL mcp/postgres` | MCP001, MCP006 |
-| shell | file | stdio | `uvx mcp-shell-server` | MCP001, MCP005 |
-| internal-docs | file | http | `http://docs.internal.example.com/mcp` | MCP003 |
-| vendor | file | http | `https://mcp.vendor.example/mcp` | none |
+| github | user | stdio | `npx -y @modelcontextprotocol/server-github` | MCP001, MCP002, MCP008 |
+| github-pinned | user | stdio | `npx @modelcontextprotocol/server-github@2025.4.8` | none |
+| filesystem | user | stdio | `npx -y @modelcontextprotocol/server-filesystem@2.4.2 /Users/alice` | MCP004, MCP008 |
+| postgres | user | stdio | `docker run -i --rm --network host -e DATABASE_URL mcp/postgres` | MCP001, MCP006 |
+| shell | user | stdio | `uvx mcp-shell-server` | MCP001, MCP005 |
+| internal-docs | user | http | `http://docs.internal.example.com/mcp` | MCP003, MCP012 |
+| vendor | user | http | `https://mcp.vendor.example/mcp` | MCP012 |
 
 #### Server findings
 
@@ -40,6 +40,8 @@ Servers found: 7
 - **LOW** MCP008 `github`: Auto-install without prompt. `npx -y` installs whatever the registry returns without asking.
 - **LOW** MCP008 `filesystem`: Auto-install without prompt. `npx -y` installs whatever the registry returns without asking.
 - **INFO** MCP005 `shell`: May execute commands. Name or command suggests this server can run commands. Confirm what its tools allow and whether calls need approval.
+- **INFO** MCP012 `internal-docs`: No credential configured. Either the client runs the OAuth flow at connect time, or the server accepts unauthenticated calls. Confirm which, using references/remote-server-authorization.md.
+- **INFO** MCP012 `vendor`: Static credential instead of OAuth. The client sends a fixed key or token. Check its scope, lifetime and rotation, and whether the server supports OAuth instead. See references/remote-server-authorization.md.
 
 #### Settings and file findings
 
@@ -49,7 +51,7 @@ Servers found: 7
 - **MEDIUM** PERM007 `tests/fixtures/.claude/settings.json`: Project MCP servers enabled automatically. `enableAllProjectMcpServers: true` starts any server defined in a cloned repository's .mcp.json without review.
 - **LOW** PERM004 `tests/fixtures/.claude/settings.json`: Any URL fetch auto-approved. `WebFetch` lets an injected instruction send data to any host.
 
-## Report written by the agent (Steps 2 and 3)
+## Report written by the agent (Steps A2 and A3)
 
 The agent then checked provenance with `npm view` and the PyPI project page, and wrote the report below.
 

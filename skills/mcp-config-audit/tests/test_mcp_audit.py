@@ -45,7 +45,7 @@ class ConfigTests(unittest.TestCase):
         self.assertIn("MCP003", ids_for(self.report, "internal-docs"))
 
     def test_input_reference_header_is_not_a_secret(self):
-        self.assertEqual(ids_for(self.report, "vendor"), set())
+        self.assertEqual(ids_for(self.report, "vendor"), {"MCP012"})
 
     def test_secret_is_masked_in_output(self):
         out = json.dumps(mcp_audit.asdict(self.report))
@@ -60,6 +60,77 @@ class SecretPatternTests(unittest.TestCase):
     def test_env_references_ignored(self):
         for v in ("${TOKEN}", "$TOKEN", "${env:TOKEN}", "${input:token}"):
             self.assertFalse(mcp_audit.looks_like_secret("API_TOKEN", v))
+
+
+class MoreSecretTests(unittest.TestCase):
+    def test_password_in_connection_string(self):
+        self.assertTrue(mcp_audit.looks_like_secret("DATABASE_URL", "postgres://app:example-pass@db:5432/x"))
+        self.assertFalse(mcp_audit.looks_like_secret("DATABASE_URL", "postgres://db:5432/x"))
+
+    def test_stripe_style_key(self):
+        value = "sk" + "_live_" + "a" * 24
+        self.assertTrue(mcp_audit.looks_like_secret("ANYTHING", value))
+
+    def test_url_password_is_masked(self):
+        self.assertEqual(mcp_audit.mask_url_password("https://u:pw123@h/x"), "https://u:****@h/x")
+
+
+class ExtendedTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        ext = FIXTURES / "extended"
+        cls.report = mcp_audit.run([str(ext / "mcp.json"), str(ext / "project" / ".claude" / "settings.json"),
+                                    str(ext / "project" / ".claude" / "settings.local.json"),
+                                    str(ext / "codex" / "config.toml"), str(ext / "vscode" / "settings.json")])
+        cls.settings = {(Path(f["file"]).name, f["id"], f["severity"]) for f in cls.report.settings_findings}
+
+    def test_disabled_server_skipped(self):
+        self.assertNotIn("off", {s.name for s in self.report.servers})
+
+    def test_database_url_password(self):
+        self.assertIn("MCP002", ids_for(self.report, "db"))
+        self.assertNotIn("example-password", json.dumps(mcp_audit.asdict(self.report)))
+
+    def test_container_options(self):
+        server = next(s for s in self.report.servers if s.name == "container")
+        titles = {f.title for f in server.findings}
+        self.assertIn("Host root or home directory mounted", titles)
+        self.assertIn("Extra Linux capability", titles)
+        self.assertIn("Host pid namespace", titles)
+        self.assertTrue({"MCP002", "MCP010"} <= {f.id for f in server.findings})
+
+    def test_remote_bridge(self):
+        self.assertTrue({"MCP001", "MCP003", "MCP013"} <= ids_for(self.report, "bridge"))
+
+    def test_all_interfaces(self):
+        self.assertIn("MCP014", ids_for(self.report, "listener"))
+
+    def test_shared_token_across_services(self):
+        self.assertIn("MCP011", ids_for(self.report, "tickets"))
+        self.assertIn("MCP011", ids_for(self.report, "wiki"))
+
+    def test_password_in_remote_url(self):
+        self.assertIn("MCP002", ids_for(self.report, "legacy"))
+
+    def test_auto_approved_tools(self):
+        self.assertIn("MCP015", ids_for(self.report, "cline-style"))
+
+    def test_project_hooks_are_high(self):
+        self.assertIn(("settings.json", "HOOK001", "high"), self.settings)
+        self.assertIn(("settings.local.json", "HOOK001", "info"), self.settings)
+
+    def test_more_permission_rules(self):
+        ids = {i for f, i, _ in self.settings if f == "settings.json"}
+        self.assertTrue({"PERM001", "PERM008", "PERM009"} <= ids)
+
+    def test_codex(self):
+        self.assertIn(("config.toml", "CDX001", "high"), self.settings)
+        self.assertIn(("config.toml", "CDX003", "low"), self.settings)
+        self.assertIn("MCP001", ids_for(self.report, "search"))
+
+    def test_vscode_jsonc(self):
+        self.assertIn(("settings.json", "VSC001", "high"), self.settings)
+        self.assertFalse(self.report.errors)
 
 
 class SettingsTests(unittest.TestCase):

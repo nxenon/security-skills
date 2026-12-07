@@ -1,0 +1,46 @@
+{
+  "mcpServers": {
+    "db": {
+      "command": "npx",
+      "args": ["@example/mcp-postgres@1.4.0"],
+      "env": { "DATABASE_URL": "postgres://admin:example-password@db.internal.example:5432/app" }
+    },
+    "container": {
+      "command": "docker",
+      "args": ["run", "-i", "--rm", "--mount", "type=bind,source=/Users/alice,target=/data",
+               "--cap-add", "SYS_ADMIN", "--pid=host", "-e", "DB_PASSWORD=example-password-123", "mcp/tools:1.2"]
+    },
+    "bridge": {
+      "command": "npx",
+      "args": ["-y", "mcp-remote", "http://mcp.example.com/sse", "--allow-http"]
+    },
+    "listener": {
+      "command": "/opt/mcp/bin/server",
+      "args": ["--host", "0.0.0.0", "--port", "8080"]
+    },
+    "tickets": {
+      "type": "http",
+      "url": "https://tickets.example.com/mcp",
+      "headers": { "Authorization": "Bearer ${SHARED_API_TOKEN}" }
+    },
+    "wiki": {
+      "type": "http",
+      "url": "https://wiki.example.org/mcp",
+      "headers": { "Authorization": "Bearer ${SHARED_API_TOKEN}" }
+    },
+    "legacy": {
+      "type": "http",
+      "url": "https://svc:example-password@legacy.example.com/mcp"
+    },
+    "cline-style": {
+      "command": "/opt/mcp/bin/files",
+      "args": [],
+      "alwaysAllow": ["read_file", "execute_command", "write_file"]
+    },
+    "off": {
+      "command": "npx",
+      "args": ["-y", "unpinned-but-disabled"],
+      "disabled": true
+    }
+  }
+}
